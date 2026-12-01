@@ -1,0 +1,25 @@
+@model ReceiveInput
+@{
+    ViewData["Title"] = "پذیرش دستگاه";
+    var devices = (IEnumerable<SelectListItem>)ViewData["DeviceOptions"]!;
+}
+<header class="page-head"><h1>پذیرش دستگاه</h1><a class="button secondary" asp-action="Index">فهرست پرونده‌ها</a></header>
+<section class="panel form-panel">
+    <form asp-action="Create" method="get" class="filters lookup">
+        <div class="field"><label for="device-search">پیدا کردن دستگاه</label><input id="device-search" name="q" type="search" value="@ViewData["Search"]" placeholder="نام مشتری، شمارهٔ همراه، مدل یا سریال"></div>
+        <button class="button secondary" type="submit">جست‌وجو</button>
+    </form>
+    <form asp-action="Create" method="post" class="fields">
+        <input name="q" type="hidden" value="@ViewData["Search"]">
+        <div asp-validation-summary="ModelOnly"></div>
+        <div class="field">
+            <label asp-for="DeviceId"></label>
+            <select asp-for="DeviceId" asp-items="devices" required><option value="">انتخاب دستگاه</option></select>
+            <span asp-validation-for="DeviceId"></span>
+            <small class="hint">اگر دستگاه در فهرست نیست، آن را در بخش <a asp-controller="Customers" asp-action="Index">مشتریان</a> ثبت کنید.</small>
+        </div>
+        <div class="field"><label asp-for="Problem"></label><textarea asp-for="Problem" rows="4" maxlength="1000" required></textarea><span asp-validation-for="Problem"></span></div>
+        <div class="field"><label asp-for="IntakeNote"></label><textarea asp-for="IntakeNote" rows="3" maxlength="1000" placeholder="متعلقات تحویل‌گرفته‌شده یا توضیح پذیرش"></textarea><span asp-validation-for="IntakeNote"></span></div>
+        <div><button class="button primary" type="submit">ثبت پرونده</button></div>
+    </form>
+</section>

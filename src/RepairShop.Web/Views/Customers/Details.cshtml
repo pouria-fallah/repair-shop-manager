@@ -1,0 +1,49 @@
+@model Customer
+@{
+    ViewData["Title"] = Model.FullName;
+}
+<header class="page-head">
+    <div><a class="breadcrumb" asp-action="Index">مشتریان</a><h1>@Model.FullName</h1></div>
+    <div class="actions">
+        <a class="button secondary" asp-action="Edit" asp-route-id="@Model.Id">ویرایش مشتری</a>
+        <a class="button primary" asp-controller="Devices" asp-action="Create" asp-route-customerId="@Model.Id">ثبت دستگاه</a>
+    </div>
+</header>
+<section class="panel">
+    <dl class="facts">
+        <div><dt>شمارهٔ همراه</dt><dd><bdi dir="ltr">@Model.Mobile</bdi></dd></div>
+        <div><dt>تاریخ ثبت</dt><dd>@Ui.Date(Model.CreatedAtUtc)</dd></div>
+    </dl>
+    @if (!string.IsNullOrEmpty(Model.Note))
+    {
+        <p class="preserve">@Model.Note</p>
+    }
+</section>
+<section class="panel flush stack">
+    <div class="panel-head"><h2>دستگاه‌های مشتری</h2></div>
+    @if (Model.Devices.Count == 0)
+    {
+        <div class="empty">برای پذیرش تعمیر، ابتدا دستگاه مشتری را ثبت کنید.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>دستگاه</th><th>شمارهٔ سریال</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var device in Model.Devices.OrderByDescending(device => device.Id))
+                {
+                    <tr>
+                        <td><strong>@Ui.Title(device)</strong><small>@device.Category</small></td>
+                        <td><bdi dir="ltr">@(device.SerialNumber ?? "—")</bdi></td>
+                        <td><div class="actions">
+                            <a class="button secondary small" asp-controller="Devices" asp-action="Edit" asp-route-id="@device.Id">ویرایش</a>
+                            <a class="button primary small" asp-controller="Repairs" asp-action="Create" asp-route-deviceId="@device.Id">پذیرش</a>
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

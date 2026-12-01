@@ -1,0 +1,24 @@
+@model RepairListPage
+@{
+    ViewData["Title"] = "پرونده‌های تعمیر";
+}
+<header class="page-head"><h1>پرونده‌های تعمیر</h1><a class="button primary" asp-action="Create">پذیرش دستگاه</a></header>
+<form asp-action="Index" method="get" class="filters">
+    <div class="field"><label for="q">جست‌وجو</label><input id="q" name="q" type="search" value="@Model.Search" placeholder="کد پرونده، مشتری یا دستگاه"></div>
+    <div class="field">
+        <label for="status">وضعیت</label>
+        <select id="status" name="status">
+            <option value="">همهٔ وضعیت‌ها</option>
+            @foreach (var status in Enum.GetValues<RepairStatus>())
+            {
+                <option value="@((int)status)" selected="@(status == Model.Status)">@Ui.Status(status)</option>
+            }
+        </select>
+    </div>
+    <label class="checkbox filter-check"><input name="openOnly" type="checkbox" value="true" checked="@Model.OpenOnly"> پرونده‌های باز</label>
+    <button class="button secondary" type="submit">اعمال فیلتر</button>
+</form>
+<section class="panel flush">
+    <partial name="_RepairTable" model="Model.Orders.Items" />
+    <partial name="_Pager" model="Model.Orders.Pagination" />
+</section>

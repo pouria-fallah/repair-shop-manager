@@ -1,0 +1,33 @@
+@model Page<Customer>
+@{
+    ViewData["Title"] = "مشتریان";
+}
+<header class="page-head"><h1>مشتریان</h1><a class="button primary" asp-action="Create">مشتری جدید</a></header>
+<form asp-action="Index" method="get" class="filters">
+    <div class="field"><label for="q">جست‌وجوی مشتری</label><input id="q" name="q" type="search" value="@ViewData["Search"]" placeholder="نام یا شمارهٔ همراه"></div>
+    <button class="button secondary" type="submit">جست‌وجو</button>
+</form>
+<section class="panel flush">
+    @if (Model.Items.Count == 0)
+    {
+        <div class="empty">مشتری متناسب با جست‌وجو پیدا نشد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>نام مشتری</th><th>شمارهٔ همراه</th><th>تاریخ ثبت</th></tr></thead>
+                <tbody>
+                @foreach (var customer in Model.Items)
+                {
+                    <tr>
+                        <td><a asp-action="Details" asp-route-id="@customer.Id" class="record-link">@customer.FullName</a></td>
+                        <td><bdi dir="ltr">@customer.Mobile</bdi></td><td>@Ui.Date(customer.CreatedAtUtc)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <partial name="_Pager" model="Model.Pagination" />
+</section>

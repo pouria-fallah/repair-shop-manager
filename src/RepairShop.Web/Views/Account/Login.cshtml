@@ -1,0 +1,28 @@
+@model LoginInput
+@{
+    ViewData["Title"] = "ورود";
+}
+<div class="login-shell">
+    <div class="login-brand">
+        <div class="brand"><span class="brand-mark" aria-hidden="true"></span>تعمیرگاه‌یار</div>
+        <div class="login-brand-title">مدیریت تعمیرگاه<br>و انبار قطعات</div>
+    </div>
+    <section class="login-form" aria-labelledby="login-title">
+        <h1 id="login-title">ورود به حساب کاربری</h1>
+        <form asp-action="Login" method="post" class="fields">
+            <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]">
+            <div asp-validation-summary="ModelOnly"></div>
+            <div class="field">
+                <label asp-for="Email"></label>
+                <input asp-for="Email" type="email" dir="ltr" autocomplete="username" maxlength="256" placeholder="name@example.com" required>
+                <span asp-validation-for="Email"></span>
+            </div>
+            <div class="field">
+                <label asp-for="Password"></label>
+                <input asp-for="Password" dir="ltr" autocomplete="current-password" maxlength="128" required>
+                <span asp-validation-for="Password"></span>
+            </div>
+            <button type="submit" class="button primary">ورود</button>
+        </form>
+    </section>
+</div>

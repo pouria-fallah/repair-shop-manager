@@ -1,0 +1,47 @@
+@model DashboardPage
+@{
+    ViewData["Title"] = "داشبورد";
+}
+<header class="page-head">
+    <h1>داشبورد تعمیرگاه</h1>
+    <a class="button primary" asp-controller="Repairs" asp-action="Create">پذیرش دستگاه</a>
+</header>
+<div class="metrics">
+    <a class="metric" asp-controller="Repairs" asp-action="Index" asp-route-openOnly="true">
+        <span>پروندهٔ باز</span><strong>@Ui.Number(Model.OpenRepairs)</strong>
+    </a>
+    <a class="metric" asp-controller="Repairs" asp-action="Index" asp-route-status="@RepairStatus.Ready">
+        <span>آمادهٔ تحویل</span><strong>@Ui.Number(Model.ReadyRepairs)</strong>
+    </a>
+    <a class="metric metric-alert" asp-controller="Parts" asp-action="Index" asp-route-lowStock="true">
+        <span>قطعات در حد سفارش</span><strong>@Ui.Number(Model.LowStock)</strong>
+    </a>
+    <div class="metric metric-accent">
+        <span>دریافتی این ماه</span><strong>@Ui.Number(Model.PaidThisMonth) <small>تومان</small></strong>
+    </div>
+</div>
+<div class="dashboard-grid">
+    <section class="panel flush">
+        <div class="panel-head"><h2>پذیرش‌های اخیر</h2><a asp-controller="Repairs" asp-action="Index">همهٔ پرونده‌ها</a></div>
+        <partial name="_RepairTable" model="Model.RecentRepairs" />
+    </section>
+    <section class="panel flush">
+        <div class="panel-head"><h2>نیاز به تأمین</h2></div>
+        @if (Model.ReorderParts.Count == 0)
+        {
+            <div class="empty">موجودی قطعات فعال بالاتر از حد سفارش است.</div>
+        }
+        else
+        {
+            <ul class="reorder-list">
+                @foreach (var part in Model.ReorderParts)
+                {
+                    <li>
+                        <div><a asp-controller="Parts" asp-action="Details" asp-route-id="@part.Id">@part.Name</a><small dir="ltr">@part.Sku</small></div>
+                        <span class="pill status-6">@Ui.Number(part.Quantity) موجود</span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>

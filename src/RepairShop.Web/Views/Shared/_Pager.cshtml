@@ -1,0 +1,25 @@
+@model Pagination
+@if (Model.TotalPages > 1)
+{
+    var route = new Microsoft.AspNetCore.Routing.RouteValueDictionary();
+    foreach (var filter in new[] { "q", "status", "openOnly", "lowStock" })
+    {
+        if (Context.Request.Query.TryGetValue(filter, out var value))
+            route[filter] = value.ToString();
+    }
+    route["page"] = Model.Current - 1;
+    var previous = Url.Action(null, null, route);
+    route["page"] = Model.Current + 1;
+    var next = Url.Action(null, null, route);
+    <nav class="pager" aria-label="صفحه‌بندی">
+        @if (Model.Current > 1)
+        {
+            <a class="button secondary small" href="@previous">قبلی</a>
+        }
+        <span>صفحهٔ @Ui.Number(Model.Current) از @Ui.Number(Model.TotalPages)</span>
+        @if (Model.Current < Model.TotalPages)
+        {
+            <a class="button secondary small" href="@next">بعدی</a>
+        }
+    </nav>
+}

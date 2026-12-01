@@ -1,0 +1,26 @@
+@model PartInput
+@{
+    var id = ViewData["Id"] as int?;
+    var action = id is null ? "Create" : "Edit";
+    var title = id is null ? "ثبت قطعه" : "ویرایش قطعه";
+    ViewData["Title"] = title;
+}
+<header class="page-head"><h1>@title</h1><a class="button secondary" asp-action="Index">انبار قطعات</a></header>
+<section class="panel form-panel">
+    <form asp-action="@action" asp-route-id="@id" method="post" class="fields">
+        <input asp-for="Version" type="hidden">
+        <div asp-validation-summary="ModelOnly"></div>
+        <div class="form-grid">
+            <div class="field"><label asp-for="Name"></label><input asp-for="Name" maxlength="120" required><span asp-validation-for="Name"></span></div>
+            <div class="field"><label asp-for="Sku"></label><input asp-for="Sku" maxlength="40" dir="ltr" placeholder="PART-001" required><span asp-validation-for="Sku"></span></div>
+            <div class="field"><label asp-for="UnitPrice"></label><input asp-for="UnitPrice" type="number" dir="ltr" min="0" max="@RepairRules.MaximumUnitPrice" required><span asp-validation-for="UnitPrice"></span></div>
+            <div class="field"><label asp-for="ReorderLevel"></label><input asp-for="ReorderLevel" type="number" dir="ltr" min="0" max="@RepairRules.MaximumStock" required><span asp-validation-for="ReorderLevel"></span></div>
+        </div>
+        <label class="checkbox"><input asp-for="IsActive"> فعال برای مصرف</label>
+        @if (id is null)
+        {
+            <p class="hint">موجودی با نخستین رسید انبار ثبت می‌شود.</p>
+        }
+        <div><button class="button primary" type="submit">ذخیرهٔ قطعه</button></div>
+    </form>
+</section>

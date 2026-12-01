@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/RepairShop.Domain/RepairShop.Domain.csproj" />
+  <Project Path="src/RepairShop.Infrastructure/RepairShop.Infrastructure.csproj" />
+  <Project Path="src/RepairShop.Web/RepairShop.Web.csproj" />
+  <Project Path="tests/RepairShop.Tests/RepairShop.Tests.csproj" />
+</Solution>

@@ -1,0 +1,51 @@
+@model Invoice
+@{
+    ViewData["Title"] = $"فاکتور {Ui.Invoice(Model.Id)}";
+}
+<header class="page-head no-print">
+    <div><a class="breadcrumb" asp-action="Details" asp-route-id="@Model.RepairOrderId">بازگشت به پرونده</a><h1>مشاهدهٔ فاکتور</h1></div>
+    <button type="button" class="button primary" data-print>چاپ فاکتور</button>
+</header>
+<article class="panel invoice-sheet">
+    <div class="invoice-head"><h1>صورتحساب تعمیرگاه</h1><span class="record-link" dir="ltr">@Ui.Invoice(Model.Id)</span></div>
+    <dl class="facts">
+        <div><dt>مشتری</dt><dd>@Model.CustomerName</dd></div>
+        <div><dt>شمارهٔ همراه</dt><dd><bdi dir="ltr">@Model.CustomerMobile</bdi></dd></div>
+        <div><dt>دستگاه</dt><dd>@Model.DeviceDescription</dd></div>
+        <div><dt>پرونده</dt><dd><bdi dir="ltr">@Ui.Ticket(Model.RepairOrderId)</bdi></dd></div>
+        <div><dt>تاریخ صدور</dt><dd>@Ui.Date(Model.IssuedAtUtc, true)</dd></div>
+        <div><dt>صادرکننده</dt><dd>@Model.IssuedBy</dd></div>
+    </dl>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>شرح</th><th>تعداد</th><th>قیمت واحد (تومان)</th><th>مبلغ (تومان)</th></tr></thead>
+            <tbody>
+            @foreach (var line in Model.RepairOrder.Parts.OrderBy(part => part.Id))
+            {
+                <tr><td>@line.Name <small><bdi dir="ltr">@line.Sku</bdi></small></td><td>@Ui.Number(line.Quantity)</td><td>@Ui.Number(line.UnitPrice)</td><td>@Ui.Number(line.Total)</td></tr>
+            }
+            <tr><td>اجرت تعمیر</td><td>۱</td><td>@Ui.Number(Model.LaborAmount)</td><td>@Ui.Number(Model.LaborAmount)</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <dl class="totals stack">
+        <div><dt>جمع فاکتور</dt><dd>@Ui.Number(Model.Total) تومان</dd></div>
+        <div><dt>دریافتی</dt><dd>@Ui.Number(Model.Paid) تومان</dd></div>
+        <div class="totals-final"><dt>مانده</dt><dd>@Ui.Number(Model.Balance) تومان</dd></div>
+    </dl>
+    @if (Model.Payments.Count > 0)
+    {
+        <h2>سوابق دریافت</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>زمان</th><th>روش و شمارهٔ پیگیری</th><th>مبلغ (تومان)</th></tr></thead>
+                <tbody>
+                @foreach (var payment in Model.Payments.OrderBy(item => item.PaidAtUtc).ThenBy(item => item.Id))
+                {
+                    <tr><td>@Ui.Date(payment.PaidAtUtc, true)</td><td>@Ui.Payment(payment.Method)<small><bdi dir="ltr">@payment.Reference</bdi></small></td><td>@Ui.Number(payment.Amount)</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</article>

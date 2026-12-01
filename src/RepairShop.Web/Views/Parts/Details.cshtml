@@ -1,0 +1,75 @@
+@model InventoryPage
+@{
+    var part = Model.Part;
+    ViewData["Title"] = part.Name;
+}
+<header class="page-head">
+    <div><a class="breadcrumb" asp-action="Index">انبار قطعات</a><h1>@part.Name</h1></div>
+    @if (User.IsInRole(Roles.Manager))
+    {
+        <a class="button secondary" asp-action="Edit" asp-route-id="@part.Id">ویرایش قطعه</a>
+    }
+</header>
+<section class="panel">
+    <dl class="facts">
+        <div><dt>کد قطعه</dt><dd><bdi dir="ltr">@part.Sku</bdi></dd></div>
+        <div><dt>موجودی فعلی</dt><dd>@Ui.Number(part.Quantity)</dd></div>
+        <div><dt>حد سفارش</dt><dd>@Ui.Number(part.ReorderLevel)</dd></div>
+        <div><dt>قیمت واحد</dt><dd>@Ui.Number(part.UnitPrice) تومان</dd></div>
+        <div><dt>وضعیت</dt><dd>@(part.IsActive ? "فعال" : "غیرفعال")</dd></div>
+    </dl>
+</section>
+@if (User.IsInRole(Roles.Manager))
+{
+    <section class="panel stack">
+        <h2>ثبت گردش انبار</h2>
+        <form asp-action="Adjust" asp-route-id="@part.Id" method="post" class="fields">
+            <input name="version" type="hidden" value="@Convert.ToBase64String(part.RowVersion)">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="kind">نوع گردش</label>
+                    <select id="kind" name="kind"><option value="1">رسید انبار</option><option value="2">اصلاح موجودی</option></select>
+                </div>
+                <div class="field">
+                    <label for="delta">تغییر تعداد</label><input id="delta" name="delta" type="number" dir="ltr" min="-1000000" max="1000000" required aria-describedby="delta-hint">
+                    <small id="delta-hint" class="hint">برای رسید عدد مثبت و برای اصلاح کاهشی عدد منفی وارد کنید.</small>
+                </div>
+            </div>
+            <div class="field"><label for="note">علت یا شمارهٔ رسید</label><input id="note" name="note" maxlength="500" required></div>
+            <div><button class="button primary" type="submit">ثبت گردش</button></div>
+        </form>
+    </section>
+}
+<section class="panel flush stack">
+    <div class="panel-head"><h2>سوابق موجودی</h2></div>
+    @if (Model.Movements.Items.Count == 0)
+    {
+        <div class="empty">گردشی برای این قطعه ثبت نشده است.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>زمان</th><th>نوع و علت</th><th>تغییر</th><th>موجودی پس از ثبت</th><th>ثبت‌کننده</th></tr></thead>
+                <tbody>
+                @foreach (var movement in Model.Movements.Items)
+                {
+                    <tr>
+                        <td class="nowrap">@Ui.Date(movement.OccurredAtUtc, true)</td>
+                        <td>
+                            <strong>@Ui.Movement(movement.Kind)</strong><small>@movement.Note</small>
+                            @if (movement.RepairOrderId is int repairId)
+                            {
+                                <a asp-controller="Repairs" asp-action="Details" asp-route-id="@repairId" dir="ltr">@Ui.Ticket(repairId)</a>
+                            }
+                        </td>
+                        <td><bdi dir="ltr">@(movement.QuantityDelta > 0 ? "+" : "")@Ui.Number(movement.QuantityDelta)</bdi></td>
+                        <td>@Ui.Number(movement.BalanceAfter)</td><td>@movement.ActorName</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <partial name="_Pager" model="Model.Movements.Pagination" />
+</section>

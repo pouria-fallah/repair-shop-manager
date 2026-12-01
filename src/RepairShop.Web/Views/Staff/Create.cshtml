@@ -1,0 +1,15 @@
+@model NewStaffInput
+@{
+    ViewData["Title"] = "کارمند جدید";
+}
+<header class="page-head"><h1>ساخت حساب کارمند</h1><a class="button secondary" asp-action="Index">فهرست کارکنان</a></header>
+<section class="panel form-panel">
+    <form asp-action="Create" method="post" class="fields">
+        <div asp-validation-summary="ModelOnly"></div>
+        <div class="field"><label asp-for="FullName"></label><input asp-for="FullName" maxlength="120" required><span asp-validation-for="FullName"></span></div>
+        <div class="field"><label asp-for="Email"></label><input asp-for="Email" type="email" dir="ltr" maxlength="256" required><span asp-validation-for="Email"></span></div>
+        <div class="field"><label asp-for="Password"></label><input asp-for="Password" dir="ltr" autocomplete="new-password" minlength="10" maxlength="128" required><span asp-validation-for="Password"></span></div>
+        <p class="hint">رمز باید دست‌کم ۱۰ نویسه، حرف بزرگ و کوچک لاتین، عدد و یک نویسهٔ ویژه داشته باشد.</p>
+        <div><button class="button primary" type="submit">ساخت حساب</button></div>
+    </form>
+</section>

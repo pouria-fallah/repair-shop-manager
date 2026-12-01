@@ -1,0 +1,46 @@
+@model PartListPage
+@{
+    ViewData["Title"] = "انبار قطعات";
+}
+<header class="page-head">
+    <h1>انبار قطعات</h1>
+    @if (User.IsInRole(Roles.Manager))
+    {
+        <a class="button primary" asp-action="Create">قطعهٔ جدید</a>
+    }
+</header>
+<form method="get" asp-action="Index" class="filters">
+    <div class="field"><label for="q">جست‌وجوی قطعه</label><input id="q" name="q" type="search" value="@Model.Search" placeholder="نام یا کد قطعه"></div>
+    <label class="checkbox filter-check"><input name="lowStock" type="checkbox" value="true" checked="@Model.LowStock"> در حد سفارش</label>
+    <button class="button secondary" type="submit">اعمال فیلتر</button>
+</form>
+<section class="panel flush">
+    @if (Model.Parts.Items.Count == 0)
+    {
+        <div class="empty">قطعه‌ای برای نمایش وجود ندارد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>قطعه</th><th>موجودی</th><th>حد سفارش</th><th>قیمت واحد (تومان)</th><th>وضعیت</th></tr></thead>
+                <tbody>
+                @foreach (var part in Model.Parts.Items)
+                {
+                    <tr>
+                        <td><a class="record-link" asp-action="Details" asp-route-id="@part.Id">@part.Name</a><small><bdi dir="ltr">@part.Sku</bdi></small></td>
+                        <td>@Ui.Number(part.Quantity)</td><td>@Ui.Number(part.ReorderLevel)</td>
+                        <td>@Ui.Number(part.UnitPrice)</td>
+                        <td>
+                            @if (!part.IsActive) { <span class="pill">غیرفعال</span> }
+                            else if (part.Quantity <= part.ReorderLevel) { <span class="pill status-6">نیاز به تأمین</span> }
+                            else { <span class="pill status-5">موجود</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <partial name="_Pager" model="Model.Parts.Pagination" />
+</section>

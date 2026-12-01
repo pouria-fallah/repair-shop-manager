@@ -1,0 +1,24 @@
+@model DeviceInput
+@{
+    var customer = (Customer)ViewData["Customer"]!;
+    var id = ViewData["Id"] as int?;
+    var action = id is null ? "Create" : "Edit";
+    var title = id is null ? "ثبت دستگاه" : "ویرایش دستگاه";
+    ViewData["Title"] = title;
+}
+<header class="page-head">
+    <div><a class="breadcrumb" asp-controller="Customers" asp-action="Details" asp-route-id="@customer.Id">@customer.FullName</a><h1>@title</h1></div>
+</header>
+<section class="panel form-panel">
+    <form asp-action="@action" asp-route-id="@id" method="post" class="fields">
+        <input type="hidden" name="customerId" value="@customer.Id">
+        <div asp-validation-summary="ModelOnly"></div>
+        <div class="field"><label asp-for="Category"></label><input asp-for="Category" placeholder="مثلاً لپ‌تاپ" maxlength="60" required><span asp-validation-for="Category"></span></div>
+        <div class="form-grid">
+            <div class="field"><label asp-for="Brand"></label><input asp-for="Brand" maxlength="60" required><span asp-validation-for="Brand"></span></div>
+            <div class="field"><label asp-for="Model"></label><input asp-for="Model" maxlength="80" required><span asp-validation-for="Model"></span></div>
+        </div>
+        <div class="field"><label asp-for="SerialNumber"></label><input asp-for="SerialNumber" maxlength="80" dir="ltr"><span asp-validation-for="SerialNumber"></span></div>
+        <div><button class="button primary" type="submit">ذخیرهٔ دستگاه</button></div>
+    </form>
+</section>

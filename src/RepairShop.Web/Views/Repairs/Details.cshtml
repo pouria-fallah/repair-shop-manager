@@ -1,0 +1,185 @@
+@model RepairDetailsPage
+@{
+    var order = Model.Order;
+    var invoice = order.Invoice;
+    var version = Convert.ToBase64String(order.RowVersion);
+    var nextStatuses = RepairRules.NextStatuses(order.Status, invoice is not null)
+        .Where(next => next != RepairStatus.Delivered || RepairRules.CanDeliver(invoice)).ToArray();
+    var canUseParts = order.Status == RepairStatus.InProgress;
+    ViewData["Title"] = $"پرونده {Ui.Ticket(order.Id)}";
+}
+<header class="page-head">
+    <div>
+        <a class="breadcrumb" asp-action="Index">پرونده‌های تعمیر</a>
+        <h1>پروندهٔ <bdi dir="ltr">@Ui.Ticket(order.Id)</bdi></h1>
+    </div>
+    <div class="actions">
+        <span class="pill status-@((int)order.Status)">@Ui.Status(order.Status)</span>
+        @if (invoice is not null)
+        {
+            <a class="button secondary" asp-action="Invoice" asp-route-id="@order.Id">مشاهدهٔ فاکتور</a>
+        }
+    </div>
+</header>
+<div class="detail-grid">
+    <div class="column">
+        <section class="panel">
+            <h2>مشخصات پذیرش</h2>
+            <dl class="facts">
+                <div><dt>دستگاه</dt><dd>@Ui.Title(order.Device)</dd></div>
+                <div><dt>مشتری</dt><dd><a asp-controller="Customers" asp-action="Details" asp-route-id="@order.Device.CustomerId">@order.Device.Customer.FullName</a></dd></div>
+                <div><dt>شمارهٔ همراه</dt><dd><bdi dir="ltr">@order.Device.Customer.Mobile</bdi></dd></div>
+                <div><dt>زمان پذیرش</dt><dd>@Ui.Date(order.ReceivedAtUtc, true)</dd></div>
+                @if (order.DeliveredAtUtc is DateTime deliveredAt)
+                {
+                    <div><dt>زمان تحویل</dt><dd>@Ui.Date(deliveredAt, true)</dd></div>
+                }
+            </dl>
+            <h3>ایراد اعلام‌شده</h3><p class="preserve">@order.Problem</p>
+            @if (!string.IsNullOrEmpty(order.IntakeNote))
+            {
+                <h3>یادداشت پذیرش</h3><p class="preserve">@order.IntakeNote</p>
+            }
+        </section>
+        <section class="panel flush">
+            <div class="panel-head"><h2>قطعات مصرفی</h2></div>
+            @if (order.Parts.Count == 0)
+            {
+                <div class="empty">ردیف مصرفی ثبت نشده است.</div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>قطعه</th><th>تعداد</th><th>قیمت واحد</th><th>مبلغ (تومان)</th>@if (canUseParts) { <th>عملیات</th> }</tr></thead>
+                        <tbody>
+                        @foreach (var line in order.Parts.OrderBy(item => item.Id))
+                        {
+                            <tr>
+                                <td><a asp-controller="Parts" asp-action="Details" asp-route-id="@line.PartId">@line.Name</a><small><bdi dir="ltr">@line.Sku</bdi></small></td>
+                                <td>@Ui.Number(line.Quantity)</td><td>@Ui.Number(line.UnitPrice)</td><td>@Ui.Number(line.Total)</td>
+                                @if (canUseParts)
+                                {
+                                    <td>
+                                        <form asp-action="ReturnPart" asp-route-id="@order.Id" method="post">
+                                            <input name="version" type="hidden" value="@version">
+                                            <input name="usageId" type="hidden" value="@line.Id">
+                                            <button type="submit" class="button secondary small">برگشت</button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (canUseParts)
+            {
+                @if (Model.AvailableParts.Count > 0)
+                {
+                    <form asp-action="UsePart" asp-route-id="@order.Id" method="post" class="inline-form inset">
+                        <input name="version" type="hidden" value="@version">
+                        <div class="field">
+                            <label for="part-id">قطعهٔ انبار</label>
+                            <select id="part-id" name="partId" required>
+                                <option value="">انتخاب قطعه</option>
+                                @foreach (var part in Model.AvailableParts)
+                                {
+                                    <option value="@part.Id">@part.Name · @part.Sku · @Ui.Number(part.Quantity) موجود</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field narrow"><label for="quantity">تعداد</label><input id="quantity" name="quantity" type="number" dir="ltr" value="1" min="1" max="@RepairRules.MaximumUsageQuantity" required></div>
+                        <button class="button primary" type="submit">ثبت مصرف</button>
+                    </form>
+                }
+                else
+                {
+                    <p class="hint inset">برای ثبت مصرف، ابتدا موجودی یک قطعهٔ فعال را تأمین کنید.</p>
+                }
+            }
+        </section>
+        <section class="panel">
+            <h2>تاریخچهٔ وضعیت</h2>
+            <ol class="timeline">
+                @foreach (var item in order.Events.OrderByDescending(item => item.OccurredAtUtc).ThenByDescending(item => item.Id))
+                {
+                    <li>
+                        <strong>@Ui.Status(item.ToStatus)</strong>
+                        <small>@Ui.Date(item.OccurredAtUtc, true) · @item.ActorName</small>
+                        @if (!string.IsNullOrEmpty(item.Note)) { <p class="preserve">@item.Note</p> }
+                    </li>
+                }
+            </ol>
+        </section>
+    </div>
+    <div class="column">
+        @if (nextStatuses.Length > 0)
+        {
+            <section class="panel">
+                <h2>تغییر وضعیت</h2>
+                <form asp-action="Status" asp-route-id="@order.Id" method="post" class="fields">
+                    <input name="version" type="hidden" value="@version">
+                    <div class="field">
+                        <label for="next">وضعیت بعدی</label>
+                        <select id="next" name="next" required>
+                            <option value="">انتخاب وضعیت</option>
+                            @foreach (var next in nextStatuses)
+                            {
+                                <option value="@((int)next)">@Ui.Status(next)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="status-note">یادداشت وضعیت</label>
+                        <textarea id="status-note" name="note" rows="2" maxlength="500" aria-describedby="status-note-hint"></textarea>
+                        <small id="status-note-hint" class="hint">برای لغو، علت را بنویسید. قطعات مصرفی به انبار برمی‌گردند.</small>
+                    </div>
+                    <div><button class="button primary" type="submit">ثبت وضعیت</button></div>
+                </form>
+            </section>
+        }
+        @if (order.Status == RepairStatus.Ready && invoice is null)
+        {
+            <section class="panel">
+                <h2>صدور فاکتور</h2>
+                <form asp-action="IssueInvoice" asp-route-id="@order.Id" method="post" class="fields">
+                    <input name="version" type="hidden" value="@version">
+                    <p class="hint">مبلغ قطعات @Ui.Number(order.Parts.Sum(line => line.Total)) تومان است. پس از صدور، اقلام فاکتور ثابت می‌مانند.</p>
+                    <div class="field"><label for="labor">اجرت (تومان)</label><input id="labor" name="laborAmount" type="number" dir="ltr" min="0" max="@RepairRules.MaximumUnitPrice" required></div>
+                    <div><button class="button primary" type="submit">صدور فاکتور</button></div>
+                </form>
+            </section>
+        }
+        @if (invoice is not null)
+        {
+            <section class="panel">
+                <h2>تسویهٔ فاکتور</h2>
+                <dl class="totals">
+                    <div><dt>مبلغ فاکتور</dt><dd>@Ui.Number(invoice.Total) تومان</dd></div>
+                    <div><dt>دریافتی</dt><dd>@Ui.Number(invoice.Paid) تومان</dd></div>
+                    <div class="totals-final"><dt>مانده</dt><dd>@Ui.Number(invoice.Balance) تومان</dd></div>
+                </dl>
+                @if (invoice.Balance > 0)
+                {
+                    <form asp-action="Pay" asp-route-id="@order.Id" method="post" class="fields invoice-payment">
+                        <input name="version" type="hidden" value="@version">
+                        <div class="field"><label for="amount">مبلغ دریافت (تومان)</label><input id="amount" name="amount" type="number" dir="ltr" min="1" max="@invoice.Balance" required></div>
+                        <div class="field">
+                            <label for="method">روش پرداخت</label>
+                            <select id="method" name="method" required>
+                                @foreach (var method in Enum.GetValues<PaymentMethod>())
+                                {
+                                    <option value="@((int)method)">@Ui.Payment(method)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field"><label for="reference">شمارهٔ پیگیری (اختیاری)</label><input id="reference" name="reference" maxlength="80" dir="ltr"></div>
+                        <div><button class="button primary" type="submit">ثبت دریافت</button></div>
+                    </form>
+                }
+            </section>
+        }
+    </div>
+</div>

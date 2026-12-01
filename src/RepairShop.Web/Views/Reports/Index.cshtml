@@ -1,0 +1,51 @@
+@model ReportPage
+@{
+    ViewData["Title"] = "گزارش‌ها";
+}
+<header class="page-head"><h1>گزارش عملکرد و دریافتی</h1></header>
+<form asp-action="Index" method="get" class="filters">
+    <div class="field"><label for="from">از تاریخ شمسی</label><input id="from" name="from" value="@Model.From" dir="ltr" placeholder="1405/09/01" maxlength="20"></div>
+    <div class="field"><label for="to">تا تاریخ شمسی</label><input id="to" name="to" value="@Model.To" dir="ltr" placeholder="1405/09/30" maxlength="20"></div>
+    <button class="button secondary" type="submit">نمایش گزارش</button>
+</form>
+@if (ViewData["RangeError"] is string error)
+{
+    <div class="notice notice-error" role="alert">@error</div>
+}
+else
+{
+    <div class="metrics">
+        <div class="metric"><span>پذیرش در بازه</span><strong>@Ui.Number(Model.Received)</strong></div>
+        <div class="metric"><span>تحویل در بازه</span><strong>@Ui.Number(Model.Delivered)</strong></div>
+        <div class="metric"><span>لغو در بازه</span><strong>@Ui.Number(Model.Cancelled)</strong></div>
+        <div class="metric"><span>فاکتور صادرشده در بازه</span><strong>@Ui.Number(Model.Invoices)</strong></div>
+        <div class="metric"><span>مبلغ فاکتورهای بازه</span><strong>@Ui.Number(Model.Billed) <small>تومان</small></strong></div>
+        <div class="metric metric-accent"><span>دریافتی واقعی در بازه</span><strong>@Ui.Number(Model.Paid) <small>تومان</small></strong></div>
+        <div class="metric metric-alert"><span>ماندهٔ همهٔ فاکتورها</span><strong>@Ui.Number(Model.TotalOpenBalance) <small>تومان</small></strong></div>
+    </div>
+    <section class="panel flush">
+        <div class="panel-head"><h2>آخرین دریافت‌ها در بازه</h2><small>حداکثر ۲۵ مورد</small></div>
+        @if (Model.RecentPayments.Count == 0)
+        {
+            <div class="empty">دریافتی در بازهٔ انتخابی ثبت نشده است.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>زمان</th><th>فاکتور</th><th>روش پرداخت</th><th>مبلغ (تومان)</th><th>ثبت‌کننده</th></tr></thead>
+                    <tbody>
+                    @foreach (var payment in Model.RecentPayments)
+                    {
+                        <tr>
+                            <td class="nowrap">@Ui.Date(payment.PaidAtUtc, true)</td>
+                            <td><a asp-controller="Repairs" asp-action="Invoice" asp-route-id="@payment.Invoice.RepairOrderId" class="record-link" dir="ltr">@Ui.Invoice(payment.InvoiceId)</a></td>
+                            <td>@Ui.Payment(payment.Method)</td><td>@Ui.Number(payment.Amount)</td><td>@payment.ReceivedBy</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}

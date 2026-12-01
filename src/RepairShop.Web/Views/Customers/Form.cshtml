@@ -1,0 +1,17 @@
+@model CustomerInput
+@{
+    var id = ViewData["Id"] as int?;
+    var action = id is null ? "Create" : "Edit";
+    var title = id is null ? "ثبت مشتری" : "ویرایش مشتری";
+    ViewData["Title"] = title;
+}
+<header class="page-head"><h1>@title</h1><a class="button secondary" asp-action="Index">فهرست مشتریان</a></header>
+<section class="panel form-panel">
+    <form asp-action="@action" asp-route-id="@id" method="post" class="fields">
+        <div asp-validation-summary="ModelOnly"></div>
+        <div class="field"><label asp-for="FullName"></label><input asp-for="FullName" maxlength="120" required><span asp-validation-for="FullName"></span></div>
+        <div class="field"><label asp-for="Mobile"></label><input asp-for="Mobile" type="tel" dir="ltr" maxlength="24" placeholder="09xxxxxxxxx" required><span asp-validation-for="Mobile"></span></div>
+        <div class="field"><label asp-for="Note"></label><textarea asp-for="Note" rows="3" maxlength="500"></textarea><span asp-validation-for="Note"></span></div>
+        <div><button class="button primary" type="submit">ذخیرهٔ مشتری</button></div>
+    </form>
+</section>
