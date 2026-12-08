@@ -27,10 +27,14 @@ $previous = @{
     Connection = $env:ConnectionStrings__RepairShop
     Email = $env:Bootstrap__Email
     Password = $env:Bootstrap__Password
+    DotNetRoot = $env:DOTNET_ROOT
 }
 
 Push-Location -LiteralPath $repository
 try {
+    if ([IO.Path]::IsPathRooted($DotNet)) {
+        $env:DOTNET_ROOT = Split-Path -Parent $dotnetCommand.Source
+    }
     $env:ConnectionStrings__RepairShop = "Server=$SqlServer;Database=$Database;Integrated Security=True;Encrypt=True;TrustServerCertificate=True"
     $env:Bootstrap__Email = $ManagerEmail
     $env:Bootstrap__Password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBuffer)
@@ -41,6 +45,7 @@ finally {
     $env:ConnectionStrings__RepairShop = $previous.Connection
     $env:Bootstrap__Email = $previous.Email
     $env:Bootstrap__Password = $previous.Password
+    $env:DOTNET_ROOT = $previous.DotNetRoot
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBuffer)
     $password.Dispose()
     Pop-Location
