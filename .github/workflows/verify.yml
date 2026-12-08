@@ -1,0 +1,73 @@
+name: Build and verify
+
+on:
+  push:
+    branches: [main, 'delivery/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SQLCMDPASSWORD: 'Ephemeral-CI-Only_2026!'
+      RepairShop_TestSql: 'Server=127.0.0.1,1433;Database=master;User ID=sa;Password=Ephemeral-CI-Only_2026!;Encrypt=True;TrustServerCertificate=True'
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: 'Ephemeral-CI-Only_2026!'
+        ports:
+          - 1433:1433
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Wait for SQL Server and verify the SQL scripts
+        env:
+          SQL_CONTAINER: ${{ job.services.sql.id }}
+        run: |
+          set -euo pipefail
+          sql() {
+            docker exec -i -e SQLCMDPASSWORD "$SQL_CONTAINER" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 2 "$@"
+          }
+          for attempt in {1..30}; do
+            if sql -Q 'SELECT 1' > /dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          sql -Q 'CREATE DATABASE RepairShopScriptCheck'
+          for attempt in 1 2; do
+            sql -d RepairShopScriptCheck < database/01-schema.sql
+            sql -d RepairShopScriptCheck < database/02-demo-data.sql
+          done
+          sql -d RepairShopScriptCheck < database/03-verify-demo.sql
+      - name: Build and test Release
+        run: |
+          dotnet build RepairShop.slnx -c Release
+          dotnet test RepairShop.slnx -c Release --no-build --results-directory TestResults --logger 'trx;LogFileName=verification.trx'
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          results = ET.parse('TestResults/verification.trx').getroot()
+          counts = results.find('.//{*}Counters').attrib
+          if not int(counts['total']) or counts['total'] != counts['passed']:
+              raise SystemExit(f'Expected every test to pass without skips: {counts}')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
