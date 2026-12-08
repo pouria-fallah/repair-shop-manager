@@ -5,6 +5,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../RepairShop.Application/RepairShop.Application.csproj" />
         <ProjectReference Include="../RepairShop.Domain/RepairShop.Domain.csproj" />
         <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />

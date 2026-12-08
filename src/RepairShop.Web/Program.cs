@@ -1,4 +1,4 @@
-using RepairShop.Infrastructure.Services;
+using RepairShop.Application;
 using RepairShop.Web.Data;
 using RepairShop.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
@@ -44,6 +44,10 @@ builder.Services.AddControllersWithViews(options =>
 });
 builder.Services.AddRouting(options => options.LowercaseUrls = true);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IWorkshopStore, EfWorkshopStore>();
+builder.Services.AddScoped<IWorkshopQueries, EfWorkshopQueries>();
+builder.Services.AddScoped<IStaffDirectory, EfStaffDirectory>();
+builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<RepairWorkflow>();
 builder.Services.AddScoped<InventoryService>();
 

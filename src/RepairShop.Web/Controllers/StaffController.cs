@@ -1,27 +1,19 @@
 using RepairShop.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
-using RepairShop.Infrastructure.Data;
-using RepairShop.Domain;
+using RepairShop.Application;
 using RepairShop.Web.Models;
 
 namespace RepairShop.Web.Controllers;
 
 [Authorize(Roles = Roles.Manager)]
-public sealed class StaffController(UserManager<ShopUser> users, RepairDbContext db) : Controller
+public sealed class StaffController(IStaffDirectory directory) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        var managers = await users.GetUsersInRoleAsync(Roles.Manager);
-        var staff = await users.GetUsersInRoleAsync(Roles.Staff);
-        var rows = managers.Select(user => new StaffEntry(user.FullName, user.Email ?? "", "مدیر"))
-            .Concat(staff.Where(user => managers.All(manager => manager.Id != user.Id))
-                .Select(user => new StaffEntry(user.FullName, user.Email ?? "", "کارمند")));
-        return View(rows.OrderBy(user => user.FullName).ToList());
+        var staff = await directory.ListAsync();
+        return View(staff.Select(user => new StaffEntry(user.FullName, user.Email, user.IsManager ? "مدیر" : "کارمند")).ToArray());
     }
 
     [HttpGet]
@@ -33,25 +25,13 @@ public sealed class StaffController(UserManager<ShopUser> users, RepairDbContext
         if (!ModelState.IsValid)
             return View(input);
 
-        var email = input.Email.Trim();
-        var staff = new ShopUser { Email = email, UserName = email, FullName = input.FullName.Trim() };
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        try
+        var result = await directory.CreateAsync(input.FullName, input.Email, input.Password, ct);
+        if (!result.Succeeded)
         {
-            var result = await users.CreateAsync(staff, input.Password);
-            if (result.Succeeded)
-                result = await users.AddToRoleAsync(staff, Roles.Staff);
-            if (!result.Succeeded)
-            {
-                foreach (var error in result.Errors)
-                    ModelState.AddModelError("", error.Description);
-                return View(input);
-            }
-            await tx.CommitAsync(ct);
-        }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            ModelState.AddModelError(nameof(input.Email), "حسابی با این ایمیل ثبت شده است.");
+            if (result.DuplicateEmail)
+                ModelState.AddModelError(nameof(input.Email), "حسابی با این ایمیل ثبت شده است.");
+            foreach (var error in result.Errors)
+                ModelState.AddModelError("", error);
             return View(input);
         }
         TempData["Success"] = "حساب کارمند ساخته شد.";

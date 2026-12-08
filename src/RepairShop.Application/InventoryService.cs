@@ -1,10 +1,8 @@
-using Microsoft.EntityFrameworkCore;
 using RepairShop.Domain;
-using RepairShop.Infrastructure.Data;
 
-namespace RepairShop.Infrastructure.Services;
+namespace RepairShop.Application;
 
-public sealed class InventoryService(RepairDbContext db, TimeProvider clock)
+public sealed class InventoryService(IWorkshopStore store, TimeProvider clock)
 {
     public async Task AdjustAsync(int partId, MovementKind kind, int delta, string? note, string? version,
         string actor, CancellationToken ct)
@@ -20,27 +18,21 @@ public sealed class InventoryService(RepairDbContext db, TimeProvider clock)
         if (string.IsNullOrEmpty(note) || note.Length > 500)
             throw new ShopRuleException("علت گردش را در حداکثر ۵۰۰ نویسه بنویسید.");
 
-        var part = await db.Parts.FindAsync([partId], ct)
+        var part = await store.FindPartAsync(partId, ct)
             ?? throw new ShopRuleException("قطعه پیدا نشد.");
         if (version != Convert.ToBase64String(part.RowVersion))
             throw new ShopRuleException("موجودی تغییر کرده است. با موجودی جدید دوباره بررسی کنید.");
 
         RecordMovement(part, kind, delta, note, actor);
 
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
+        if (await store.SaveAsync(null, ct) != WorkshopWriteResult.Saved)
             throw new ShopRuleException("موجودی هم‌زمان تغییر کرد. با موجودی جدید دوباره بررسی کنید.");
-        }
     }
 
     internal void RecordMovement(Part part, MovementKind kind, int delta, string note, string actor, int? repairId = null)
     {
         part.Quantity = RepairRules.StockAfterChange(part, delta);
-        db.StockMovements.Add(new StockMovement
+        store.AddMovement(new StockMovement
         {
             Part = part,
             RepairOrderId = repairId,

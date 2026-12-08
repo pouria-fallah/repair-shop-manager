@@ -1,41 +1,29 @@
 using RepairShop.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
-using RepairShop.Infrastructure.Data;
+using RepairShop.Application;
 using RepairShop.Domain;
 using RepairShop.Web.Models;
-using RepairShop.Infrastructure.Services;
 
 namespace RepairShop.Web.Controllers;
 
-public sealed class PartsController(RepairDbContext db, InventoryService inventory) : Controller
+public sealed class PartsController(IWorkshopQueries queries, CatalogService catalog, InventoryService inventory) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(string? q, bool lowStock, int page, CancellationToken ct)
     {
         var search = q?.Trim() ?? "";
-        var query = db.Parts.AsNoTracking();
-        if (search.Length > 0)
-            query = query.Where(part => part.Name.Contains(search) || part.Sku.Contains(search));
-        if (lowStock)
-            query = query.Where(part => part.IsActive && part.Quantity <= part.ReorderLevel);
-
-        var ordered = query.OrderByDescending(x => x.IsActive).ThenBy(x => x.Name).ThenBy(x => x.Id);
-        return View(new PartListPage(await Page<Part>.LoadAsync(ordered, page, ct), search, lowStock));
+        return View(new PartListPage(await queries.SearchPartsAsync(search, lowStock, page, ct), search, lowStock));
     }
 
     [HttpGet]
     public async Task<IActionResult> Details(int id, int page, CancellationToken ct)
     {
-        var part = await db.Parts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+        var part = await queries.FindPartAsync(id, ct);
         if (part is null)
             return NotFound();
 
-        var history = await Page<StockMovement>.LoadAsync(db.StockMovements.AsNoTracking()
-            .Where(item => item.PartId == id)
-            .OrderByDescending(item => item.OccurredAtUtc).ThenByDescending(item => item.Id), page, ct);
+        var history = await queries.ListStockMovementsAsync(id, page, ct);
         return View(new InventoryPage(part, history));
     }
 
@@ -48,7 +36,7 @@ public sealed class PartsController(RepairDbContext db, InventoryService invento
     [Authorize(Roles = Roles.Manager), HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
-        var part = await db.Parts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+        var part = await queries.FindPartAsync(id, ct);
         if (part is null)
             return NotFound();
 
@@ -86,40 +74,37 @@ public sealed class PartsController(RepairDbContext db, InventoryService invento
         if (!ModelState.IsValid)
             return View("Form", input);
 
-        var part = id is null ? new Part() : await db.Parts.FindAsync([id.Value], ct);
-        if (part is null)
-            return NotFound();
-        if (id is not null && input.Version != Convert.ToBase64String(part.RowVersion))
-            return Changed(id.Value);
-
-        part.Sku = input.Sku.ToUpperInvariant();
-        part.Name = input.Name.Trim();
-        part.UnitPrice = input.UnitPrice;
-        part.ReorderLevel = input.ReorderLevel;
-        part.IsActive = input.IsActive;
-        if (id is null)
-            db.Parts.Add(part);
-
+        CatalogResult result;
         try
         {
-            await db.SaveChangesAsync(ct);
+            result = await catalog.SavePartAsync(id, input.Sku, input.Name, input.UnitPrice, input.ReorderLevel,
+                input.IsActive, input.Version, ct);
         }
-        catch (DbUpdateConcurrencyException) when (id is not null)
+        catch (ShopRuleException error)
         {
-            return Changed(id.Value);
+            ModelState.AddModelError("", error.Message);
+            return View("Form", input);
         }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+
+        if (result.Status == CatalogStatus.NotFound)
+            return NotFound();
+        if (result.Status == CatalogStatus.Changed)
+        {
+            if (!id.HasValue)
+            {
+                ModelState.AddModelError("", "اطلاعات انبار هم‌زمان تغییر کرد. دوباره تلاش کنید.");
+                return View("Form", input);
+            }
+
+            TempData["Error"] = "قطعه تغییر کرده است. مقادیر تازه را بررسی کنید.";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+        if (result.Status == CatalogStatus.Duplicate)
         {
             ModelState.AddModelError(nameof(input.Sku), "این کد برای قطعهٔ دیگری ثبت شده است.");
             return View("Form", input);
         }
         TempData["Success"] = "مشخصات قطعه ذخیره شد.";
-        return RedirectToAction(nameof(Details), new { part.Id });
-    }
-
-    private IActionResult Changed(int id)
-    {
-        TempData["Error"] = "قطعه تغییر کرده است. مقادیر تازه را بررسی کنید.";
-        return RedirectToAction(nameof(Edit), new { id });
+        return RedirectToAction(nameof(Details), new { id = result.ReferenceId });
     }
 }

@@ -6,6 +6,7 @@
         <UserSecretsId>RepairShop.Web-9ae5d152-d6e8-47d0-81d0-2d59323567c1</UserSecretsId>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../RepairShop.Application/RepairShop.Application.csproj" />
         <ProjectReference Include="../RepairShop.Infrastructure/RepairShop.Infrastructure.csproj" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" PrivateAssets="all" />
     </ItemGroup>
