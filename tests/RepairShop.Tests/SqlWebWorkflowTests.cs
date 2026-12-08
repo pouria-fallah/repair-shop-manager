@@ -116,8 +116,9 @@ public sealed class SqlWebWorkflowTests
             Assert.Contains("تحویل‌شده", await GetHtmlAsync(client, repairPath, ct));
 
             var ticket = Ui.Ticket(repairId);
-            Assert.Contains(ticket, await GetHtmlAsync(client, $"/repairs?q={ticket}", ct));
-            Assert.DoesNotContain(ticket, await GetHtmlAsync(client, $"/repairs?q={ticket}&openOnly=true", ct));
+            var ticketLink = $">{ticket}</a>";
+            Assert.Contains(ticketLink, await GetHtmlAsync(client, $"/repairs?q={ticket}", ct));
+            Assert.DoesNotContain(ticketLink, await GetHtmlAsync(client, $"/repairs?q={ticket}&openOnly=true", ct));
             Assert.Contains("داشبورد تعمیرگاه", await GetHtmlAsync(client, "/", ct));
 
             var report = await GetReportForDayAsync(client, localDay, ct);
@@ -279,12 +280,18 @@ public sealed class SqlWebWorkflowTests
             }
             var partForm = await GetHtmlAsync(client, "/parts/create", ct);
             using (var invalidPart = await PostFormAsync(client, "/parts/create", partForm, ct,
-                ("Sku", "INVALID SKU"), ("Name", PartName), ("UnitPrice", "-1"), ("ReorderLevel", "-1")))
+                ("Sku", "INVALID SKU"), ("Name", PartName), ("UnitPrice", "1"), ("ReorderLevel", "0")))
             {
                 Assert.Equal(HttpStatusCode.OK, invalidPart.StatusCode);
-                var errors = await ReadHtmlAsync(invalidPart, ct);
-                Assert.Contains("کد قطعه باید", errors);
-                Assert.Contains("قیمت واحد خارج از محدوده", errors);
+                Assert.Contains("کد قطعه باید", await ReadHtmlAsync(invalidPart, ct));
+            }
+            using (var invalidPrice = await PostFormAsync(client, "/parts/create", partForm, ct,
+                ("Sku", PartSku), ("Name", PartName), ("UnitPrice", "-1"), ("ReorderLevel", "0")))
+            {
+                Assert.Equal(HttpStatusCode.OK, invalidPrice.StatusCode);
+                var invalidHtml = await ReadHtmlAsync(invalidPrice, ct);
+                var message = Regex.Match(invalidHtml, "<span[^>]*data-valmsg-for=\"UnitPrice\"[^>]*>([^<]*)</span>");
+                Assert.Equal("قیمت واحد خارج از محدودهٔ مجاز است.", message.Groups[1].Value);
             }
             foreach (var route in new[] { "/customers/details/99", "/parts/details/99", "/repairs/details/99", "/repairs/invoice/99" })
             {
@@ -353,8 +360,9 @@ public sealed class SqlWebWorkflowTests
         CancellationToken ct, params (string Name, string Value)[] fields)
     {
         const string token = "__RequestVerificationToken";
-        using var body = new FormUrlEncodedContent(fields.Append((token, FormValue(form, token)))
-            .Select(field => KeyValuePair.Create(field.Name, field.Value)));
+        var values = fields.Select(field => KeyValuePair.Create(field.Name, field.Value))
+            .Append(KeyValuePair.Create(token, FormValue(form, token)));
+        using var body = new FormUrlEncodedContent(values);
         return await client.PostAsync(path, body, ct);
     }
 
@@ -368,8 +376,15 @@ public sealed class SqlWebWorkflowTests
     private static string ReadRedirect(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.NotNull(response.Headers.Location);
-        return response.Headers.Location.OriginalString;
+        var location = response.Headers.Location;
+        Assert.NotNull(location);
+        var requestUri = response.RequestMessage?.RequestUri;
+        if (location.IsAbsoluteUri && requestUri is not null &&
+            Uri.Compare(location, requestUri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)
+        {
+            return location.PathAndQuery;
+        }
+        return location.OriginalString;
     }
 
     private static void AssertDenied(HttpResponseMessage response) =>

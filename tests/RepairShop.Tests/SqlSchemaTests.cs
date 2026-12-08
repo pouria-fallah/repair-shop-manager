@@ -20,7 +20,7 @@ public sealed class SqlSchemaTests
 
         async Task RejectAsync(FormattableString statement, string constraint)
         {
-            var error = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlInterpolatedAsync(statement, ct));
+            var error = await Assert.ThrowsAsync<SqlException>(() => db.Database.ExecuteSqlAsync(statement, ct));
             Assert.Equal(547, error.Number);
             Assert.Contains(constraint, error.Message);
         }
