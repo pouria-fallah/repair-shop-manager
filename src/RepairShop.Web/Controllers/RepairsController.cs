@@ -1,36 +1,23 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
-using RepairShop.Infrastructure.Data;
+using RepairShop.Application;
 using RepairShop.Domain;
 using RepairShop.Web.Models;
-using RepairShop.Infrastructure.Services;
 
 namespace RepairShop.Web.Controllers;
 
-public sealed class RepairsController(RepairDbContext db, RepairWorkflow workflow) : Controller
+public sealed class RepairsController(IWorkshopQueries queries, RepairWorkflow workflow) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(string? q, RepairStatus? status, bool openOnly, int page, CancellationToken ct)
     {
         var search = q?.Trim() ?? "";
-        var query = db.RepairOrders.AsNoTracking().Include(order => order.Device).ThenInclude(device => device.Customer).AsQueryable();
-        if (search.Length > 0)
-        {
-            var phone = Ui.LatinDigits(search);
-            var code = phone.StartsWith("R-", StringComparison.OrdinalIgnoreCase) ? phone[2..] : phone;
-            var hasNumber = int.TryParse(code, out var number);
-            query = query.Where(order => (hasNumber && order.Id == number) || order.Device.Customer.FullName.Contains(search) ||
-                order.Device.Customer.Mobile.Contains(phone) || order.Device.Brand.Contains(search) || order.Device.Model.Contains(search) ||
-                (order.Device.SerialNumber != null && order.Device.SerialNumber.Contains(search)));
-        }
-        if (status.HasValue && Enum.IsDefined(status.Value))
-            query = query.Where(order => order.Status == status.Value);
-        if (openOnly)
-            query = query.Where(order => order.Status != RepairStatus.Delivered && order.Status != RepairStatus.Cancelled);
-
-        var ordered = query.OrderByDescending(order => order.ReceivedAtUtc).ThenByDescending(order => order.Id);
-        return View(new RepairListPage(await Page<RepairOrder>.LoadAsync(ordered, page, ct), search, status, openOnly));
+        var phone = Ui.LatinDigits(search);
+        var code = phone.StartsWith("R-", StringComparison.OrdinalIgnoreCase) ? phone[2..] : phone;
+        int? ticket = int.TryParse(code, out var number) ? number : null;
+        var validStatus = status.HasValue && Enum.IsDefined(status.Value) ? status : null;
+        var orders = await queries.SearchRepairsAsync(search, phone, ticket, validStatus, openOnly, page, ct);
+        return View(new RepairListPage(orders, search, validStatus, openOnly));
     }
 
     [HttpGet]
@@ -59,16 +46,12 @@ public sealed class RepairsController(RepairDbContext db, RepairWorkflow workflo
     [HttpGet]
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
-        var order = await db.RepairOrders.AsNoTracking().Include(order => order.Device).ThenInclude(device => device.Customer)
-            .Include(order => order.Parts).Include(order => order.Events)
-            .Include(order => order.Invoice).ThenInclude(invoice => invoice!.Payments)
-            .AsSplitQuery().SingleOrDefaultAsync(order => order.Id == id, ct);
+        var order = await queries.FindRepairDetailsAsync(id, ct);
         if (order is null)
             return NotFound();
 
         IReadOnlyList<Part> parts = order.Status == RepairStatus.InProgress
-            ? await db.Parts.AsNoTracking().Where(part => part.IsActive && part.Quantity > 0)
-                .OrderBy(part => part.Name).ThenBy(part => part.Id).ToListAsync(ct)
+            ? await queries.ListAvailablePartsAsync(ct)
             : [];
         return View(new RepairDetailsPage(order, parts));
     }
@@ -76,9 +59,7 @@ public sealed class RepairsController(RepairDbContext db, RepairWorkflow workflo
     [HttpGet]
     public async Task<IActionResult> Invoice(int id, CancellationToken ct)
     {
-        var invoice = await db.Invoices.AsNoTracking().Include(item => item.Payments)
-            .Include(item => item.RepairOrder).ThenInclude(order => order.Parts)
-            .AsSplitQuery().SingleOrDefaultAsync(item => item.RepairOrderId == id, ct);
+        var invoice = await queries.FindInvoiceAsync(id, ct);
         return invoice is null ? NotFound() : View(invoice);
     }
 
@@ -122,15 +103,7 @@ public sealed class RepairsController(RepairDbContext db, RepairWorkflow workflo
     private async Task<IActionResult> ReceiveFormAsync(ReceiveInput input, string? q, CancellationToken ct)
     {
         var search = q?.Trim() ?? "";
-        var phone = Ui.LatinDigits(search);
-        var query = db.Devices.AsNoTracking().Include(device => device.Customer).AsQueryable();
-        if (search.Length > 0)
-            query = query.Where(device => device.Id == input.DeviceId || device.Customer.FullName.Contains(search) ||
-                device.Customer.Mobile.Contains(phone) || device.Brand.Contains(search) || device.Model.Contains(search) ||
-                (device.SerialNumber != null && device.SerialNumber.Contains(search)));
-
-        var devices = await query.OrderByDescending(device => device.Id == input.DeviceId)
-            .ThenByDescending(device => device.Id).Take(50).ToListAsync(ct);
+        var devices = await queries.FindIntakeDevicesAsync(input.DeviceId, search, Ui.LatinDigits(search), ct);
         ViewData["DeviceOptions"] = devices.Select(device => new SelectListItem(
             $"{Ui.Title(device)} · {device.Customer.FullName} · {device.SerialNumber ?? device.Customer.Mobile}", device.Id.ToString()));
         ViewData["Search"] = search;

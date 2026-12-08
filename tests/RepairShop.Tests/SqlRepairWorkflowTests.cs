@@ -1,24 +1,10 @@
-using System.Runtime.CompilerServices;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using RepairShop.Application;
 using RepairShop.Domain;
 using RepairShop.Infrastructure.Data;
-using RepairShop.Infrastructure.Services;
 using Xunit;
 
 namespace RepairShop.Tests;
-
-public sealed class SqlServerFactAttribute : FactAttribute
-{
-    public const string ConnectionVariable = "RepairShop_TestSql";
-
-    public SqlServerFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
-        : base(sourceFilePath, sourceLineNumber)
-    {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ConnectionVariable)))
-            Skip = $"Set {ConnectionVariable} to enable disposable SQL Server integration databases.";
-    }
-}
 
 public sealed class SqlRepairWorkflowTests
 {
@@ -74,6 +60,8 @@ public sealed class SqlRepairWorkflowTests
             await RunAsync(options, id, (flow, version) => flow.ChangeStatusAsync(id, RepairStatus.Cancelled, "درخواست مشتری", version, Actor, ct), ct);
             await Assert.ThrowsAsync<ShopRuleException>(() => RunAsync(options, id,
                 (flow, version) => flow.ChangeStatusAsync(id, RepairStatus.Cancelled, "تلاش دوباره", version, Actor, ct), ct));
+            var reopened = await ReceiveAsync(options, device, ct);
+            Assert.NotEqual(id, reopened);
 
             await using var verify = new RepairDbContext(options);
             var movements = await verify.StockMovements.Where(item => item.RepairOrderId == id)
@@ -83,6 +71,7 @@ public sealed class SqlRepairWorkflowTests
             Assert.False(await verify.RepairParts.AnyAsync(item => item.RepairOrderId == id, ct));
             Assert.True(await verify.RepairStatusEvents.AnyAsync(item =>
                 item.RepairOrderId == id && item.ToStatus == RepairStatus.Cancelled, ct));
+            Assert.True(await verify.RepairOrders.AnyAsync(item => item.Id == reopened && item.Status == RepairStatus.Received, ct));
         });
 
     [SqlServerFact]
@@ -115,27 +104,91 @@ public sealed class SqlRepairWorkflowTests
             Assert.Equal(1, await verify.StockMovements.CountAsync(item => item.RepairOrderId == id, ct));
         });
 
+    [SqlServerFact]
+    public Task DifferentRepairsCannotConsumeTheSameRemainingStock() =>
+        WithDatabaseAsync(async (options, ct) =>
+        {
+            var (device, part) = await SeedAsync(options, ct);
+            int otherDeviceId;
+            await using (var seed = new RepairDbContext(options))
+            {
+                var canonical = await seed.Devices.SingleAsync(item => item.Id == device, ct);
+                var other = new Device { CustomerId = canonical.CustomerId, Brand = "Test", Model = "P2", Category = "لپ‌تاپ" };
+                seed.Devices.Add(other);
+                await seed.SaveChangesAsync(ct);
+                otherDeviceId = other.Id;
+            }
+            var first = await ReceiveAsync(options, device, ct);
+            var second = await ReceiveAsync(options, otherDeviceId, ct);
+            await StartRepairAsync(options, first, ct);
+            await StartRepairAsync(options, second, ct);
+
+            async Task<bool> UseAsync(int orderId)
+            {
+                try
+                {
+                    await RunAsync(options, orderId, (flow, version) => flow.UsePartAsync(orderId, part, 3, version, Actor, ct), ct);
+                    return true;
+                }
+                catch (ShopRuleException)
+                {
+                    return false;
+                }
+            }
+
+            var outcomes = await Task.WhenAll(UseAsync(first), UseAsync(second));
+            Assert.Single(outcomes, success => success);
+            await using var verify = new RepairDbContext(options);
+            Assert.Equal(2, (await verify.Parts.SingleAsync(ct)).Quantity);
+            var usage = await verify.RepairParts.SingleAsync(ct);
+            var movement = await verify.StockMovements.SingleAsync(item => item.Kind == MovementKind.Consumption, ct);
+            Assert.Equal(3, usage.Quantity);
+            Assert.Equal(-3, movement.QuantityDelta);
+            Assert.Equal(usage.RepairOrderId, movement.RepairOrderId);
+            Assert.Equal(2, movement.BalanceAfter);
+        });
+
+    [SqlServerFact]
+    public Task ReceiptAndCorrectionValidateBalancesAndRejectStaleInventoryForms() =>
+        WithDatabaseAsync(async (options, ct) =>
+        {
+            var (_, partId) = await SeedAsync(options, ct);
+
+            async Task<string> VersionAsync()
+            {
+                await using var read = new RepairDbContext(options);
+                return Convert.ToBase64String(await read.Parts.Select(item => item.RowVersion).SingleAsync(ct));
+            }
+
+            async Task AdjustAsync(MovementKind kind, int delta, string? note, string version)
+            {
+                await using var write = new RepairDbContext(options);
+                await new InventoryService(new EfWorkshopStore(write), TimeProvider.System)
+                    .AdjustAsync(partId, kind, delta, note, version, Actor, ct);
+            }
+
+            var originalVersion = await VersionAsync();
+            await Assert.ThrowsAsync<ShopRuleException>(() => AdjustAsync(MovementKind.Receipt, -1, "منفی", originalVersion));
+            await Assert.ThrowsAsync<ShopRuleException>(() => AdjustAsync(MovementKind.Adjustment, -6, "مازاد", originalVersion));
+            await Assert.ThrowsAsync<ShopRuleException>(() => AdjustAsync(MovementKind.Adjustment, -2, null, originalVersion));
+            await AdjustAsync(MovementKind.Adjustment, -2, "اصلاح شمارش", originalVersion);
+            await Assert.ThrowsAsync<ShopRuleException>(() => AdjustAsync(MovementKind.Receipt, 2, "نسخهٔ قدیمی", originalVersion));
+            await AdjustAsync(MovementKind.Receipt, 2, "رسید تازه", await VersionAsync());
+
+            await using var verify = new RepairDbContext(options);
+            Assert.Equal(5, (await verify.Parts.SingleAsync(ct)).Quantity);
+            var ledger = await verify.StockMovements.OrderBy(item => item.Id).ToArrayAsync(ct);
+            Assert.Equal(new[] { 5, -2, 2 }, ledger.Select(item => item.QuantityDelta));
+            Assert.Equal(new[] { 5, 3, 5 }, ledger.Select(item => item.BalanceAfter));
+            Assert.All(ledger, movement => Assert.Equal(Actor, movement.ActorName));
+        });
+
     private static async Task WithDatabaseAsync(Func<DbContextOptions<RepairDbContext>, CancellationToken, Task> test)
     {
         var ct = TestContext.Current.CancellationToken;
-        var server = Environment.GetEnvironmentVariable(SqlServerFactAttribute.ConnectionVariable)!;
-        var connection = new SqlConnectionStringBuilder(server);
-        if (!string.IsNullOrEmpty(connection.AttachDBFilename))
-            throw new InvalidOperationException("Integration tests need a server connection without AttachDBFilename.");
-        connection.InitialCatalog = $"RepairShop_Test_{Guid.NewGuid():N}";
-        var options = new DbContextOptionsBuilder<RepairDbContext>()
-            .UseSqlServer(connection.ConnectionString, sql => sql.UseCompatibilityLevel(150)).Options;
-
-        await using var db = new RepairDbContext(options);
-        try
-        {
-            await db.Database.MigrateAsync(ct);
-            await test(options, ct);
-        }
-        finally
-        {
-            await db.Database.EnsureDeletedAsync(CancellationToken.None);
-        }
+        await using var database = new SqlTestDatabase();
+        await database.MigrateAsync(ct);
+        await test(database.Options, ct);
     }
 
     private static async Task<(int Device, int Part)> SeedAsync(DbContextOptions<RepairDbContext> options, CancellationToken ct)
@@ -149,7 +202,7 @@ public sealed class SqlRepairWorkflowTests
         var part = new Part { Sku = "TEST-PART", Name = "قطعهٔ آزمون", UnitPrice = 100_000, ReorderLevel = 1 };
         db.AddRange(device, part);
         await db.SaveChangesAsync(ct);
-        await new InventoryService(db, TimeProvider.System).AdjustAsync(part.Id, MovementKind.Receipt, 5,
+        await new InventoryService(new EfWorkshopStore(db), TimeProvider.System).AdjustAsync(part.Id, MovementKind.Receipt, 5,
             "موجودی افتتاحیهٔ آزمون", Convert.ToBase64String(part.RowVersion), Actor, ct);
         return (device.Id, part.Id);
     }
@@ -181,6 +234,9 @@ public sealed class SqlRepairWorkflowTests
         await command(Workflow(db), version);
     }
 
-    private static RepairWorkflow Workflow(RepairDbContext db) =>
-        new(db, new InventoryService(db, TimeProvider.System), TimeProvider.System);
+    private static RepairWorkflow Workflow(RepairDbContext db)
+    {
+        var store = new EfWorkshopStore(db);
+        return new RepairWorkflow(store, new InventoryService(store, TimeProvider.System), TimeProvider.System);
+    }
 }

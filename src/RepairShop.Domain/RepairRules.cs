@@ -18,14 +18,13 @@ public static class RepairRules
 
     public static bool CanDeliver(Invoice? invoice) => invoice?.Balance == 0;
 
-    public static int StockAfterChange(Part part, int delta)
+    public static int StockAfterChange(Part part, long delta)
     {
-        var balance = (long)part.Quantity + delta;
-        if (balance < 0)
+        if (delta < -(long)part.Quantity)
             throw new ShopRuleException($"موجودی «{part.Name}» برای این تعداد کافی نیست.");
-        if (balance > MaximumStock)
+        if (delta > MaximumStock - (long)part.Quantity)
             throw new ShopRuleException($"موجودی «{part.Name}» از سقف مجاز عبور می‌کند.");
-        return (int)balance;
+        return (int)(part.Quantity + delta);
     }
 }
 

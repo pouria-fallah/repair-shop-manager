@@ -1,41 +1,27 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using RepairShop.Infrastructure.Data;
+using RepairShop.Application;
 using RepairShop.Domain;
 using RepairShop.Web.Models;
 
 namespace RepairShop.Web.Controllers;
 
-public sealed class DevicesController(RepairDbContext db) : Controller
+public sealed class DevicesController(IWorkshopQueries queries, CatalogService catalog) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Create(int customerId, CancellationToken ct)
     {
-        var customer = await db.Customers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == customerId, ct);
+        var customer = await queries.FindCustomerAsync(customerId, ct);
         return customer is null ? NotFound() : Form(customer, null, new DeviceInput());
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(int customerId, DeviceInput input, CancellationToken ct)
-    {
-        var customer = await db.Customers.FindAsync([customerId], ct);
-        if (customer is null)
-            return NotFound();
-        if (!ModelState.IsValid)
-            return Form(customer, null, input);
-
-        var device = new Device { Customer = customer };
-        Apply(device, input);
-        db.Devices.Add(device);
-        await db.SaveChangesAsync(ct);
-        TempData["Success"] = "دستگاه به پروندهٔ مشتری اضافه شد.";
-        return RedirectToAction("Details", "Customers", new { id = customerId });
-    }
+    public Task<IActionResult> Create(int customerId, DeviceInput input, CancellationToken ct) =>
+        SaveAsync(null, customerId, input, ct);
 
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken ct)
     {
-        var device = await db.Devices.AsNoTracking().Include(x => x.Customer).SingleOrDefaultAsync(x => x.Id == id, ct);
+        var device = await queries.FindDeviceAsync(id, ct);
         return device is null ? NotFound() : Form(device.Customer, device.Id, new DeviceInput
         {
             Category = device.Category, Brand = device.Brand, Model = device.Model, SerialNumber = device.SerialNumber
@@ -43,18 +29,35 @@ public sealed class DevicesController(RepairDbContext db) : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Edit(int id, DeviceInput input, CancellationToken ct)
-    {
-        var device = await db.Devices.Include(x => x.Customer).SingleOrDefaultAsync(x => x.Id == id, ct);
-        if (device is null)
-            return NotFound();
-        if (!ModelState.IsValid)
-            return Form(device.Customer, id, input);
+    public Task<IActionResult> Edit(int id, DeviceInput input, CancellationToken ct) => SaveAsync(id, 0, input, ct);
 
-        Apply(device, input);
-        await db.SaveChangesAsync(ct);
-        TempData["Success"] = "مشخصات دستگاه ذخیره شد.";
-        return RedirectToAction("Details", "Customers", new { id = device.CustomerId });
+    private async Task<IActionResult> SaveAsync(int? id, int customerId, DeviceInput input, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
+        {
+            try
+            {
+                var result = await catalog.SaveDeviceAsync(id, customerId, input.Category, input.Brand, input.Model,
+                    input.SerialNumber, ct);
+                if (result.Status == CatalogStatus.NotFound)
+                    return NotFound();
+                if (result.Status == CatalogStatus.Saved)
+                {
+                    TempData["Success"] = id.HasValue ? "مشخصات دستگاه ذخیره شد." : "دستگاه به پروندهٔ مشتری اضافه شد.";
+                    return RedirectToAction("Details", "Customers", new { id = result.ReferenceId });
+                }
+
+                ModelState.AddModelError("", "اطلاعات دستگاه تغییر کرد. صفحه را دوباره باز کنید.");
+            }
+            catch (ShopRuleException error)
+            {
+                ModelState.AddModelError("", error.Message);
+            }
+        }
+
+        var customer = id.HasValue ? (await queries.FindDeviceAsync(id.Value, ct))?.Customer
+            : await queries.FindCustomerAsync(customerId, ct);
+        return customer is null ? NotFound() : Form(customer, id, input);
     }
 
     private ViewResult Form(Customer customer, int? id, DeviceInput input)
@@ -62,13 +65,5 @@ public sealed class DevicesController(RepairDbContext db) : Controller
         ViewData["Customer"] = customer;
         ViewData["Id"] = id;
         return View("Form", input);
-    }
-
-    private static void Apply(Device device, DeviceInput input)
-    {
-        device.Category = input.Category.Trim();
-        device.Brand = input.Brand.Trim();
-        device.Model = input.Model.Trim();
-        device.SerialNumber = input.SerialNumber?.Trim();
     }
 }

@@ -1,6 +1,13 @@
 -- Optional presentation data. Select the migrated demo database before running.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
 
 IF OBJECT_ID(N'dbo.RepairOrders', N'U') IS NULL OR OBJECT_ID(N'dbo.Payments', N'U') IS NULL
     THROW 51000, N'ابتدا اسکریپت ساختار یا migration پایگاه را اجرا کنید.', 1;

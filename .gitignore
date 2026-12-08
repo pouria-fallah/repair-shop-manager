@@ -4,6 +4,7 @@
 .idea/
 .local/
 TestResults/
+/output/
 *.user
 *.suo
 *.mdf

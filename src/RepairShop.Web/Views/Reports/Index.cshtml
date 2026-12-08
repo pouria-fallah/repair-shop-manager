@@ -12,20 +12,20 @@
 {
     <div class="notice notice-error" role="alert">@error</div>
 }
-else
+else if (Model.Report is { } report)
 {
     <div class="metrics">
-        <div class="metric"><span>پذیرش در بازه</span><strong>@Ui.Number(Model.Received)</strong></div>
-        <div class="metric"><span>تحویل در بازه</span><strong>@Ui.Number(Model.Delivered)</strong></div>
-        <div class="metric"><span>لغو در بازه</span><strong>@Ui.Number(Model.Cancelled)</strong></div>
-        <div class="metric"><span>فاکتور صادرشده در بازه</span><strong>@Ui.Number(Model.Invoices)</strong></div>
-        <div class="metric"><span>مبلغ فاکتورهای بازه</span><strong>@Ui.Number(Model.Billed) <small>تومان</small></strong></div>
-        <div class="metric metric-accent"><span>دریافتی واقعی در بازه</span><strong>@Ui.Number(Model.Paid) <small>تومان</small></strong></div>
-        <div class="metric metric-alert"><span>ماندهٔ همهٔ فاکتورها</span><strong>@Ui.Number(Model.TotalOpenBalance) <small>تومان</small></strong></div>
+        <div class="metric"><span>پذیرش در بازه</span><strong>@Ui.Number(report.Received)</strong></div>
+        <div class="metric"><span>تحویل در بازه</span><strong>@Ui.Number(report.Delivered)</strong></div>
+        <div class="metric"><span>لغو در بازه</span><strong>@Ui.Number(report.Cancelled)</strong></div>
+        <div class="metric"><span>فاکتور صادرشده در بازه</span><strong>@Ui.Number(report.Invoices)</strong></div>
+        <div class="metric"><span>مبلغ فاکتورهای بازه</span><strong>@Ui.Number(report.Billed) <small>تومان</small></strong></div>
+        <div class="metric metric-accent"><span>دریافتی واقعی در بازه</span><strong>@Ui.Number(report.Paid) <small>تومان</small></strong></div>
+        <div class="metric metric-alert"><span>ماندهٔ همهٔ فاکتورها</span><strong>@Ui.Number(report.TotalOpenBalance) <small>تومان</small></strong></div>
     </div>
     <section class="panel flush">
         <div class="panel-head"><h2>آخرین دریافت‌ها در بازه</h2><small>حداکثر ۲۵ مورد</small></div>
-        @if (Model.RecentPayments.Count == 0)
+        @if (report.RecentPayments.Count == 0)
         {
             <div class="empty">دریافتی در بازهٔ انتخابی ثبت نشده است.</div>
         }
@@ -35,7 +35,7 @@ else
                 <table>
                     <thead><tr><th>زمان</th><th>فاکتور</th><th>روش پرداخت</th><th>مبلغ (تومان)</th><th>ثبت‌کننده</th></tr></thead>
                     <tbody>
-                    @foreach (var payment in Model.RecentPayments)
+                    @foreach (var payment in report.RecentPayments)
                     {
                         <tr>
                             <td class="nowrap">@Ui.Date(payment.PaidAtUtc, true)</td>

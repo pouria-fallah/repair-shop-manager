@@ -1,23 +1,25 @@
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 using RepairShop.Domain;
-using RepairShop.Infrastructure.Data;
 
-namespace RepairShop.Infrastructure.Services;
+namespace RepairShop.Application;
 
-public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventory, TimeProvider clock)
+public sealed class RepairWorkflow(IWorkshopStore store, InventoryService inventory, TimeProvider clock)
 {
     public async Task<int> ReceiveAsync(int deviceId, string problem, string? note, string actor, CancellationToken ct)
     {
-        if (!await db.Devices.AnyAsync(device => device.Id == deviceId, ct))
+        problem = problem.Trim();
+        note = note?.Trim();
+        if (problem.Length is 0 or > 1000 || note?.Length > 1000)
+            throw new ShopRuleException("شرح ایراد الزامی است و طول شرح و یادداشت حداکثر ۱۰۰۰ نویسه است.");
+
+        if (!await store.DeviceExistsAsync(deviceId, ct))
             throw new ShopRuleException("دستگاه انتخاب‌شده پیدا نشد.");
 
         var now = clock.GetUtcNow().UtcDateTime;
         var repair = new RepairOrder
         {
             DeviceId = deviceId,
-            Problem = problem.Trim(),
-            IntakeNote = note?.Trim(),
+            Problem = problem,
+            IntakeNote = note,
             Status = RepairStatus.Received,
             ReceivedAtUtc = now,
             UpdatedAtUtc = now
@@ -29,15 +31,11 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
             ActorName = actor,
             OccurredAtUtc = now
         });
-        db.RepairOrders.Add(repair);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
-        {
+        store.AddRepair(repair);
+        var result = await store.SaveAsync(null, ct);
+        if (result == WorkshopWriteResult.Duplicate)
             throw new ShopRuleException("این دستگاه یک پروندهٔ باز دارد. وضعیت آن را در فهرست تعمیرها بررسی کنید.");
-        }
+        RequireSuccessfulWrite(result);
         return repair.Id;
     }
 
@@ -63,12 +61,19 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
             if (string.IsNullOrEmpty(note))
                 throw new ShopRuleException("برای لغو، علت را بنویسید.");
 
-            foreach (var group in repair.Parts.GroupBy(usage => usage.Part))
+            var returns = repair.Parts.GroupBy(usage => usage.Part)
+                .Select(group => (Part: group.Key, Quantity: group.Sum(usage => (long)usage.Quantity)))
+                .ToArray();
+            foreach (var item in returns)
+                RepairRules.StockAfterChange(item.Part, item.Quantity);
+
+            foreach (var item in returns)
             {
-                inventory.RecordMovement(group.Key, MovementKind.Return, group.Sum(usage => usage.Quantity),
+                inventory.RecordMovement(item.Part, MovementKind.Return, (int)item.Quantity,
                     "برگشت قطعه در پی لغو پرونده", actor, repair.Id);
             }
-            db.RepairParts.RemoveRange(repair.Parts.ToArray());
+            foreach (var usage in repair.Parts.ToArray())
+                store.RemoveUsage(usage);
         }
 
         repair.Events.Add(new RepairStatusEvent
@@ -90,7 +95,7 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
 
         var repair = await LoadAsync(id, version, ct);
         RequireEditableParts(repair);
-        var part = await db.Parts.FindAsync([partId], ct);
+        var part = await store.FindPartAsync(partId, ct);
         if (part is null || !part.IsActive)
             throw new ShopRuleException("یک قطعهٔ فعال از انبار انتخاب کنید.");
 
@@ -114,7 +119,7 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
             ?? throw new ShopRuleException("ردیف مصرف در این پرونده پیدا نشد.");
         inventory.RecordMovement(usage.Part, MovementKind.Return, usage.Quantity,
             "برگشت ردیف مصرف به انبار", actor, repair.Id);
-        db.RepairParts.Remove(usage);
+        store.RemoveUsage(usage);
         await SaveAsync(repair, clock.GetUtcNow().UtcDateTime, ct);
     }
 
@@ -144,6 +149,7 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
     public async Task PayAsync(int id, long amount, PaymentMethod method, string? reference, string? version,
         string actor, CancellationToken ct)
     {
+        reference = reference?.Trim();
         if (amount <= 0 || !Enum.IsDefined(method) || reference?.Length > 80)
             throw new ShopRuleException("مبلغ، روش پرداخت یا شمارهٔ پیگیری معتبر نیست.");
 
@@ -159,7 +165,7 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
         {
             Amount = amount,
             Method = method,
-            Reference = reference?.Trim(),
+            Reference = reference,
             PaidAtUtc = now,
             ReceivedBy = actor
         });
@@ -168,10 +174,7 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
 
     private async Task<RepairOrder> LoadAsync(int id, string? version, CancellationToken ct)
     {
-        var repair = await db.RepairOrders.Include(order => order.Invoice).ThenInclude(invoice => invoice!.Payments)
-            .Include(order => order.Device).ThenInclude(device => device.Customer)
-            .Include(order => order.Parts).ThenInclude(usage => usage.Part)
-            .AsSplitQuery().SingleOrDefaultAsync(order => order.Id == id, ct)
+        var repair = await store.FindRepairAsync(id, ct)
             ?? throw new ShopRuleException("پروندهٔ تعمیر پیدا نشد.");
         if (version != Convert.ToBase64String(repair.RowVersion))
             throw new ShopRuleException("پرونده تغییر کرده است. قبل از ثبت دوباره، مقادیر تازه را بررسی کنید.");
@@ -186,20 +189,15 @@ public sealed class RepairWorkflow(RepairDbContext db, InventoryService inventor
 
     private async Task SaveAsync(RepairOrder repair, DateTime now, CancellationToken ct)
     {
-        // Updating the root makes its rowversion guard payments and other child-only changes too.
         repair.UpdatedAtUtc = now;
-        db.Entry(repair).Property(order => order.UpdatedAtUtc).IsModified = true;
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
+        RequireSuccessfulWrite(await store.SaveAsync(repair, ct));
+    }
+
+    private static void RequireSuccessfulWrite(WorkshopWriteResult result)
+    {
+        if (result == WorkshopWriteResult.ConcurrentUpdate)
             throw new ShopRuleException("پرونده یا موجودی هم‌زمان تغییر کرد. پس از بررسی مقدار جدید دوباره اقدام کنید.");
-        }
-        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
-        {
+        if (result == WorkshopWriteResult.Duplicate)
             throw new ShopRuleException("عملیات هم‌زمان ثبت شد. وضعیت جدید پرونده را بررسی کنید.");
-        }
     }
 }
