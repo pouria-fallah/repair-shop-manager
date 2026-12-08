@@ -24,21 +24,31 @@
 | [سند تحلیل و طراحی](docs/analysis-design.md) | نیازمندی، معماری، نمودار وضعیت، ERD و فرهنگ داده |
 | [اسکریپت ساخت جداول](database/01-schema.sql) | ساخت نسخهٔ اولیهٔ ساختار SQL Server با اجرای تکرارپذیر |
 | [دادهٔ نمایشی](database/02-demo-data.sql) | پرونده، فاکتور و گردش انبار با دادهٔ ساختگی برای ارائه |
+| [بررسی دادهٔ نمایشی](database/03-verify-demo.sql) | کنترل وضعیت پرونده‌ها، فاکتور، دریافت و تراز موجودی |
 | [پروژهٔ آزمون](tests/RepairShop.Tests) | آزمون قواعد دامنه، مسیرهای وب و گردش کامل روی پایگاه آزمون SQL Server |
+| [گزارش راستی‌آزمایی](docs/verification.md) | نتایج ساخت، آزمون و بازیابی پشتیبان |
 
-## پیش‌نیاز ساخت
+بستهٔ تحویل شامل کد، راهنماها و پشتیبان دادهٔ نمایشی SQL Server از صفحهٔ انتشار دریافت می‌شود. [انتشار نسخهٔ ۱٫۰](https://github.com/pouria-fallah/repair-shop-manager/releases/tag/v1.0.0)
 
-از SDK نسخهٔ ‎.NET 10 برای ساخت راهکار استفاده کنید. برای راه‌اندازی کاربردی به SQL Server نسخهٔ ۲۰۱۹ یا بالاتر نیاز است. روی ویندوز، تنظیم پیش‌فرض به SQL Server Express LocalDB اشاره می‌کند.
+## اجرای محلی در ویندوز
+
+SDK نسخهٔ ‎.NET 11، SQL Server 2019 یا جدیدتر و برای وارد کردن داده با دستور زیر، ابزار `sqlcmd` را نصب کنید. پیکربندی پیش‌فرض با احراز هویت ویندوز به پایگاه `RepairShopDemo` روی `localhost` وصل می‌شود. اسکریپت نصب رمز مدیر اولیه را به‌صورت تعاملی می‌گیرد.
 
 </div>
 
 ~~~powershell
-dotnet build RepairShop.slnx
+dotnet build RepairShop.slnx -c Release
+./scripts/Initialize-RepairShop.ps1 -ManagerEmail 'manager@example.test' -SeedDemo
+dotnet run --project src/RepairShop.Web
 ~~~
 
 <div dir="rtl">
 
-دستورهای راه‌اندازی پایگاه، ساخت مدیر اولیه و اجرای آزمون در [راهنمای کاربری](docs/user-guide.md) آمده‌اند.
+پس از اجرا، سامانه در [نشانی محلی](http://localhost:5186) در دسترس است. برای تنظیم نمونهٔ دیگر SQL Server، اجرای تست‌ها و بازیابی فایل پشتیبان، [راهنمای کاربری](docs/user-guide.md) را ببینید.
+
+## معماری
+
+لایهٔ Domain مدل و قواعد کسب‌وکار را تعریف می‌کند. Application موارد کاربرد و قراردادهای خواندن و نوشتن را در اختیار Web می‌گذارد. Infrastructure قراردادها را با EF Core و SQL Server پیاده‌سازی می‌کند و Web رابط فارسی و احراز هویت را ارائه می‌دهد. [جزئیات طراحی و روابط داده](docs/analysis-design.md)
 
 فونت وزیرمتن همراه با مجوز SIL Open Font License در پروژه قرار دارد. [منبع فونت](https://github.com/rastikerdar/vazirmatn)
 
