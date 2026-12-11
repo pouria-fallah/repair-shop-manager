@@ -184,6 +184,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 1.05rem; height: 1.0
 .invoice-sheet { max-width: 55rem; }
 .invoice-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-block-end: 1.25rem; }
 .invoice-sheet .facts { margin-block-end: 1.15rem; }
+.invoice-sheet .payment-date { overflow-wrap: normal; }
 .invoice-sheet .totals { max-width: 26rem; margin-inline-start: auto; margin-block-end: 1rem; }
 
 .public-body { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
@@ -270,6 +271,7 @@ input[type="checkbox"] { accent-color: var(--brand); width: 1.05rem; height: 1.0
     .app-body { display: block; }
     .no-print, .sidebar, .skip, .notice, .table-scroll-hint { display: none !important; }
     .workspace, .invoice-sheet { width: 100%; max-width: none; padding: 0; border: 0; }
+    .invoice-sheet { border-radius: 0; box-shadow: none; }
     .table-wrap { overflow: visible; }
     .invoice-sheet, .invoice-sheet .record-link, .invoice-sheet small,
     .invoice-sheet dt, .invoice-sheet th { color: #000; }

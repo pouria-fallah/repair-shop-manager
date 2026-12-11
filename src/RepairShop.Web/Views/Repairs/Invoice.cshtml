@@ -42,7 +42,7 @@
                 <tbody>
                 @foreach (var payment in Model.Payments.OrderBy(item => item.PaidAtUtc).ThenBy(item => item.Id))
                 {
-                    <tr><td>@Ui.Date(payment.PaidAtUtc, true)</td><td>@Ui.Payment(payment.Method)<small><bdi dir="ltr">@payment.Reference</bdi></small></td><td>@Ui.Number(payment.Amount)</td></tr>
+                    <tr><td class="payment-date">@Ui.Date(payment.PaidAtUtc, true)</td><td>@Ui.Payment(payment.Method)<small><bdi dir="ltr">@payment.Reference</bdi></small></td><td>@Ui.Number(payment.Amount)</td></tr>
                 }
                 </tbody>
             </table>
